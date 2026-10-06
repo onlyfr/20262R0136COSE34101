@@ -89,3 +89,34 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+int
+sys_setnice(void)
+{
+  int pid, nice;
+  if(argint(0, &pid) < 0)
+    return -1;
+  if(argint(1, &nice) < 0)
+    return -1;
+
+  return setnice(pid, nice);
+}
+
+int
+sys_getnice(void)
+{
+  int pid;
+  if(argint(0, &pid) < 0)
+    return -1;
+
+  return getnice(pid);
+}
+
+int
+sys_ps(void)
+{
+  ps();
+
+  // sys_exit 함수 형태를 참고하여, sys_ps도 0을 반환하도록 함.
+  return 0; 
+}

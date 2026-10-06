@@ -139,6 +139,9 @@ userinit(void)
   p->tf->esp = PGSIZE;
   p->tf->eip = 0;  // beginning of initcode.S
 
+  // initial priority를 5로 초기화한다.
+  p->priority = 5;
+
   safestrcpy(p->name, "initcode", sizeof(p->name));
   p->cwd = namei("/");
 
@@ -207,6 +210,9 @@ fork(void)
     if(curproc->ofile[i])
       np->ofile[i] = filedup(curproc->ofile[i]);
   np->cwd = idup(curproc->cwd);
+
+  // parent process의 priority를 child process에 복사한다.
+  np->priority = curproc->priority; 
 
   safestrcpy(np->name, curproc->name, sizeof(curproc->name));
 
@@ -542,9 +548,16 @@ setnice(int pid, int nice)
     struct proc *p;
     acquire(&ptable.lock);
 
-    /* ******************** */
-    /* * WRITE YOUR CODE    */
-    /* ******************** */
+    // CODE
+    // kill 함수의 순회 패턴을 참고함
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+      // pid를 찾고 해당 process의 priority를 nice로 변경하고 0을 반환
+      if(p->pid == pid) {
+       p->priority = nice; 
+       release(&ptable.lock);
+       return 0;
+      }
+    }
 
     release(&ptable.lock);
     return -1;
@@ -556,9 +569,15 @@ getnice(int pid)
     struct proc *p;
     acquire(&ptable.lock);
     
-    /* ******************** */
-    /* * WRITE YOUR CODE    */
-    /* ******************** */
+    // CODE
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+      if(p->pid == pid) {
+        // pid를 찾고 해당 process의 priority를 반환
+        int nice = p->priority;
+        release(&ptable.lock);
+        return nice;
+      }
+    }
 
     release(&ptable.lock);
     return -1;
@@ -571,10 +590,28 @@ ps(void)
     acquire(&ptable.lock);
     cprintf("name\tpid\tppid\tmem\tprio\tstate\n");
 
-    /* ******************** */
-    /* * WRITE YOUR CODE    */
-    /* ******************** */
+    // CODE
+    // procdump 함수와 비슷한 방법으로 구현. state number -> mapping table
+    static char *states[] = {
+    [UNUSED]    "UNUSED",
+    [EMBRYO]    "EMBRYO",
+    [SLEEPING]  "SLEEPING",
+    [RUNNABLE]  "RUNNABLE",
+    [RUNNING]   "RUNNING",
+    [ZOMBIE]    "ZOMBIE"
+    };
+
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+        // init process(pid=1)는 parent가 없으므로 parent id(ppid)는 -1로 설정
+        int ppid = (p->parent == 0) ? -1 : (p->parent->pid);
+
+        // unused process는 출력하지 않음
+        if (p->state == UNUSED) continue;
+
+        cprintf("%s\t%d\t%d\t%d\t%d\t%s\n", p->name, p->pid, ppid, p->sz, p->priority, states[p->state]);
+    }
 
     release(&ptable.lock);
     return;
 }
+
