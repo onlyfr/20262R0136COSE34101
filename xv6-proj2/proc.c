@@ -202,6 +202,14 @@ fork(void)
   np->parent = curproc;
   *np->tf = *curproc->tf;
 
+  // Child priority: parent / 2 if parent >= 15, else parent + 1 (R1)
+  int nice = curproc->priority;
+  if (nice >= 15) {
+    np->priority = nice / 2;
+  } else {
+    np->priority = nice + 1;
+  }
+
   // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
 
