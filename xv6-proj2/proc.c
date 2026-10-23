@@ -227,6 +227,7 @@ userinit(void)
   acquire(&ptable.lock);
 
   p->state = RUNNABLE;
+  readyQ_enqueue(p);  // Add to ready queue (R2)
 
   release(&ptable.lock);
 }
@@ -301,6 +302,7 @@ fork(void)
   acquire(&ptable.lock);
 
   np->state = RUNNABLE;
+  readyQ_enqueue(np); // Add to ready queue (R2)
 
   release(&ptable.lock);
 
@@ -427,6 +429,8 @@ scheduler(void)
       // before jumping back to us.
       c->proc = p;
       switchuvm(p);
+
+      readyQ_remove(p); // Remove from ready queue before running (R2)
       p->state = RUNNING;
 
       swtch(&(c->scheduler), p->context);
@@ -473,6 +477,7 @@ yield(void)
 {
   acquire(&ptable.lock);  //DOC: yieldlock
   myproc()->state = RUNNABLE;
+  readyQ_enqueue(myproc());  // Add to ready queue (R2)
   sched();
   release(&ptable.lock);
 }
@@ -546,8 +551,10 @@ wakeup1(void *chan)
   struct proc *p;
 
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
-    if(p->state == SLEEPING && p->chan == chan)
+    if(p->state == SLEEPING && p->chan == chan) {
       p->state = RUNNABLE;
+      readyQ_enqueue(p);  // Add to ready queue (R2)
+    }
 }
 
 // Wake up all processes sleeping on chan.
@@ -572,8 +579,10 @@ kill(int pid)
     if(p->pid == pid){
       p->killed = 1;
       // Wake process from sleep if necessary.
-      if(p->state == SLEEPING)
+      if(p->state == SLEEPING) {
         p->state = RUNNABLE;
+        readyQ_enqueue(p);  // Add to ready queue (R2)
+      }
       release(&ptable.lock);
       return 0;
     }
@@ -629,7 +638,16 @@ setnice(int pid, int nice)
   acquire(&ptable.lock);
   for( p = ptable.proc; p < &ptable.proc[NPROC]; p++){
     if(p->pid==pid){
-      p->priority = nice;
+
+      // If the process is RUNNABLE, remove it from the ready queue and reinsert it with the new nice value (R2)
+      if (p->state == RUNNABLE) {
+        readyQ_remove(p);
+        p->priority = nice;
+        readyQ_enqueue(p);
+      } else {
+        p->priority = nice;
+      }
+
       release(&ptable.lock);
       return 0;
     }
