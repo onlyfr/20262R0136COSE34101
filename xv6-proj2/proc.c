@@ -10,7 +10,83 @@
 struct {
   struct spinlock lock;
   struct proc proc[NPROC];
+
+  struct proc *readyQ_head; // Head of the ready queue (R2)
 } ptable;
+
+// -------------------------------------------------------
+// Ready queue realization (R2)
+// Compare priority: a lower priority value first -> the larger pid second
+int
+compare_priority(struct proc* p1, struct proc* p2)
+{
+  if (p1->priority != p2->priority) {
+    return p1->priority < p2->priority;
+  }
+  return p1->pid > p2->pid;
+}
+
+// Insert a RUNNABLE process p at its sorted position
+void
+readyQ_enqueue(struct proc* p)
+{
+  struct proc* q;
+  struct proc** current = &ptable.readyQ_head;
+
+  // Only RUNNABLE processes can be enqueued
+  if(p->state != RUNNABLE)
+    panic("readyQ_enqueue: not RUNNABLE");
+
+  // Double insertion check
+  for (q = ptable.readyQ_head; q != 0; q = q->readyQ_next) {
+    if (q == p) {
+      panic("readyQ_enqueue: already in queue");
+    }
+  }
+
+  while (*current != 0 && compare_priority(*current, p)) {
+    current = &((*current)->readyQ_next);
+  }
+
+  p->readyQ_next = *current;
+  *current = p;
+}
+
+// Remove and return the head(highest priority process)
+struct proc*
+readyQ_dequeue(void)
+{
+  struct proc* p = ptable.readyQ_head;
+
+  // Queue is empty
+  if (p == 0) return 0;
+
+  ptable.readyQ_head = p->readyQ_next;
+  p->readyQ_next = 0;
+
+  return p;
+}
+
+// Remove a process p
+void
+readyQ_remove(struct proc* p)
+{
+  struct proc** current = &ptable.readyQ_head;
+
+  while (*current != 0 && *current != p) {
+    current = &((*current)->readyQ_next);
+  }
+
+  // p is not in the queue
+  if (*current == 0) {
+    panic("readyQ_remove: not in queue");
+  }
+
+  *current = p->readyQ_next;
+  p->readyQ_next = 0;
+}
+
+// -------------------------------------------------------
 
 static struct proc *initproc;
 
