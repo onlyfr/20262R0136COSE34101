@@ -306,6 +306,7 @@ fork(void)
 
   release(&ptable.lock);
 
+  yield();  // Child may have a higher priority than the parent (R3)
   return pid;
 }
 
@@ -469,14 +470,18 @@ sched(void)
   mycpu()->intena = intena;
 }
 
-// Give up the CPU for one scheduling round.
+// Yield only if the head of the ready queue must run before the current process (R3)
 void
 yield(void)
 {
   acquire(&ptable.lock);  //DOC: yieldlock
-  myproc()->state = RUNNABLE;
-  readyQ_enqueue(myproc());  // Add to ready queue (R2)
-  sched();
+
+  if (ptable.readyQ_head != 0 && compare_priority(ptable.readyQ_head, myproc())) {
+    myproc()->state = RUNNABLE;
+    readyQ_enqueue(myproc());  // Add to ready queue (R2)
+    sched();
+  }
+
   release(&ptable.lock);
 }
 
@@ -647,6 +652,8 @@ setnice(int pid, int nice)
       }
 
       release(&ptable.lock);
+
+      yield();  // Priority change may reorder the ready queue (R3)
       return 0;
     }
   }
