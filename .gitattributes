@@ -1,0 +1,4 @@
+# xv6는 컨테이너(Linux)에서 빌드하므로 항상 LF로 유지한다
+* text=auto eol=lf
+*.png binary
+*.pdf binary
