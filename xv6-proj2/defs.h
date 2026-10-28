@@ -122,11 +122,6 @@ void            wakeup(void*);
 void            yield(void);
 int             setnice(int,int);
 
-int             compare_priority(struct proc*, struct proc*);
-void            readyQ_enqueue(struct proc*);
-struct proc*    readyQ_dequeue(void);
-void            readyQ_remove(struct proc*);
-
 // swtch.S
 void            swtch(struct context**, struct context*);
 

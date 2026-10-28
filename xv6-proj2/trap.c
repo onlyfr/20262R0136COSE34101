@@ -41,6 +41,12 @@ trap(struct trapframe *tf)
       exit();
     myproc()->tf = tf;
     syscall();
+
+    // Yield after a system call (R3)
+    if(myproc()->state == RUNNING) {
+      yield();
+    }
+
     if(myproc()->killed)
       exit();
     return;

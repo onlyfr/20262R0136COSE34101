@@ -34,8 +34,9 @@ readyQ_enqueue(struct proc* p)
   struct proc** current = &ptable.readyQ_head;
 
   // Only RUNNABLE processes can be enqueued
-  if(p->state != RUNNABLE)
+  if(p->state != RUNNABLE) {
     panic("readyQ_enqueue: not RUNNABLE");
+  }
 
   // Double insertion check
   for (q = ptable.readyQ_head; q != 0; q = q->readyQ_next) {
@@ -305,8 +306,6 @@ fork(void)
   readyQ_enqueue(np); // Add to ready queue (R2)
 
   release(&ptable.lock);
-
-  yield();  // Child may have a higher priority than the parent (R3)
   return pid;
 }
 
@@ -652,8 +651,6 @@ setnice(int pid, int nice)
       }
 
       release(&ptable.lock);
-
-      yield();  // Priority change may reorder the ready queue (R3)
       return 0;
     }
   }
