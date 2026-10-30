@@ -100,9 +100,19 @@ trap(struct trapframe *tf)
     myproc()->killed = 1;
   }
 
+
   // Force process exit if it has been killed and is in user space.
   // (If it is still executing in the kernel, let it keep running
   // until it gets to the regular system call return.)
+  if(myproc() && myproc()->killed && (tf->cs&3) == DPL_USER)
+    exit();
+
+  // Yield after an interrupt (R3)
+  if(myproc() && myproc()->state == RUNNING) {
+    yield();
+  }
+
+  // Check if the process has been killed since we yielded
   if(myproc() && myproc()->killed && (tf->cs&3) == DPL_USER)
     exit();
 }
