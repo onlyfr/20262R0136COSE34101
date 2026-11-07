@@ -398,22 +398,21 @@ page_fault(void)
 
   pde_t *pgdir = myproc()->pgdir;
   pte_t *pte = walkpgdir(pgdir, (char*)va, 0);
-  if (pte == 0) {
-    panic("pte should exist");
-    return;
-  }
-  if((*pte & PTE_P) == 0) { 
-    panic("page not present");
+
+  // Invalid access: no pte, not present, not user accessible
+  if (pte == 0 || (*pte & PTE_P) == 0 || (*pte & PTE_U) == 0) {
+    kill(myproc()->pid); // kill the process
     return;
   }
 
+  // Valid access: handling CoW
   uint cnt = get_refcount(PTE_ADDR(*pte));
-  // Not shared: no need to copy
   if (cnt == 1) {
+    // Not shared: no need to copy
     *pte |= PTE_W; // Set PTE_W (writable)
   } 
-  // Shared: allocate new page and copy
   else if (cnt > 1) {
+    // Shared: allocate new page and copy
     char *mem = kalloc();
     if (mem == 0) {
       panic("failed kalloc");
