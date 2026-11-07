@@ -338,7 +338,7 @@ copyuvm(pde_t *pgdir, uint sz)
       return 0; 
     }
 
-    // Increment the refcount for the shared page
+    // Increment refcount for the shared page
     inc_refcount(pa);
   }
 
@@ -408,10 +408,27 @@ page_fault(void)
   }
 
   uint cnt = get_refcount(PTE_ADDR(*pte));
+  // Not shared: no need to copy
   if (cnt == 1) {
     *pte |= PTE_W; // Set PTE_W (writable)
-    lcr3(V2P(pgdir)); // Flush TLB
+  } 
+  // Shared: allocate new page and copy
+  else if (cnt > 1) {
+    char *mem = kalloc();
+    if (mem == 0) {
+      panic("failed kalloc");
+      return;
+    }
+    memmove(mem, (char*)P2V(PTE_ADDR(*pte)), PGSIZE);
+
+    // Decrement refcount for the old page
+    dec_refcount(PTE_ADDR(*pte)); 
+
+    // Update the PTE to point to the new page
+    *pte = V2P(mem) | PTE_FLAGS(*pte) | PTE_W; // Set PTE_W (writable)
   }
+
+  lcr3(V2P(pgdir)); // TLB flush
   return;
 }
 
