@@ -71,19 +71,24 @@ kfree(char *v)
   if((uint)v % PGSIZE || v < end || V2P(v) >= PHYSTOP)
     panic("kfree");
 
-  // Fill with junk to catch dangling refs.
-  memset(v, 1, PGSIZE);
-
   if(kmem.use_lock)
     acquire(&kmem.lock);
-  r = (struct run*)v;
-  r->next = kmem.freelist;
-  kmem.freelist = r;
 
-  pmem.num_free_pages++;
+  dec_refcount(V2P(v));
+  // If the refcount is 0, then free the page
+  if (get_refcount(V2P(v)) == 0) {
+    // Fill with junk to catch dangling refs.
+    memset(v, 1, PGSIZE);
+    r = (struct run*)v;
+
+    pmem.num_free_pages++;
+    r->next = kmem.freelist;
+    kmem.freelist = r;
+  }
 
   if(kmem.use_lock)
     release(&kmem.lock);
+  return;
 }
 
 // Allocate one 4096-byte page of physical memory.
@@ -97,8 +102,12 @@ kalloc(void)
   if(kmem.use_lock)
     acquire(&kmem.lock);
   r = kmem.freelist;
-  if(r)
+  if(r) {
     kmem.freelist = r->next;
+
+    // Set refcount to 1 for allocated page (only when r != 0)
+    inc_refcount(V2P((char*)r));
+  }
 
   pmem.num_free_pages--;
 
@@ -116,17 +125,19 @@ freemem(void)
 uint
 get_refcount(uint pa)
 {
-  return 0;
+  return pmem.refcount[pa >> PGSHIFT]; 
 }
 
 void
 inc_refcount(uint pa)
 {
+  pmem.refcount[pa >> PGSHIFT]++; 
   return;
 }
 
 void  
 dec_refcount(uint pa)
 {
+  if (get_refcount(pa) > 0) pmem.refcount[pa >> PGSHIFT]--;
   return;
 }
