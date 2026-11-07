@@ -395,7 +395,23 @@ page_fault(void)
     panic("Invalid access");
     return;
   }
-  
+
+  pde_t *pgdir = myproc()->pgdir;
+  pte_t *pte = walkpgdir(pgdir, (char*)va, 0);
+  if (pte == 0) {
+    panic("pte should exist");
+    return;
+  }
+  if((*pte & PTE_P) == 0) { 
+    panic("page not present");
+    return;
+  }
+
+  uint cnt = get_refcount(PTE_ADDR(*pte));
+  if (cnt == 1) {
+    *pte |= PTE_W; // Set PTE_W (writable)
+    lcr3(V2P(pgdir)); // Flush TLB
+  }
   return;
 }
 
