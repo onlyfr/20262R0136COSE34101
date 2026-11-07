@@ -318,7 +318,6 @@ copyuvm(pde_t *pgdir, uint sz)
   pde_t *d;
   pte_t *pte;
   uint pa, i, flags;
-  char *mem;
 
   if((d = setupkvm()) == 0)
     return 0;
@@ -328,20 +327,23 @@ copyuvm(pde_t *pgdir, uint sz)
     if(!(*pte & PTE_P))
       panic("copyuvm: page not present");
     pa = PTE_ADDR(*pte);
-    flags = PTE_FLAGS(*pte);
-    if((mem = kalloc()) == 0)
-      goto bad;
-    memmove(mem, (char*)P2V(pa), PGSIZE);
-    if(mappages(d, (void*)i, PGSIZE, V2P(mem), flags) < 0) {
-      kfree(mem);
-      goto bad;
-    }
-  }
-  return d;
 
-bad:
-  freevm(d);
-  return 0;
+    *pte &= ~PTE_W; // Clear PTE_W (not writable) in the parent page
+    flags = PTE_FLAGS(*pte); 
+    
+    // Share the parent page instead of copying
+    if(mappages(d, (void*)i, PGSIZE, pa, flags) < 0) {
+      freevm(d);
+      lcr3(V2P(pgdir)); // TLB flush
+      return 0; 
+    }
+
+    // Increment the refcount for the shared page
+    inc_refcount(pa);
+  }
+
+  lcr3(V2P(pgdir)); // TLB flush
+  return d;
 }
 
 //PAGEBREAK!
