@@ -359,6 +359,23 @@ iunlockput(struct inode *ip)
   iput(ip);
 }
 
+// Return the disk block address stored in slot idx of indirect block block_num.
+// If the slot is empty, allocate a new block and record it there.
+static uint
+get_indirect_block_addr(uint dev, uint block_num, uint idx) {
+  uint *a, addr;
+  struct buf *bp;
+
+  bp = bread(dev, block_num);
+  a = (uint*)bp->data;
+  if ((addr = a[idx]) == 0) {
+    a[idx] = addr = balloc(dev);
+    log_write(bp);
+  }
+  brelse(bp);
+  return addr;
+}
+
 //PAGEBREAK!
 // Inode content
 //
@@ -372,8 +389,7 @@ iunlockput(struct inode *ip)
 static uint
 bmap(struct inode *ip, uint bn)
 {
-  uint addr, idx, *a;
-  struct buf *bp;
+  uint addr;
 
   if(bn < NDIRECT){
     if((addr = ip->addrs[bn]) == 0)
@@ -386,13 +402,7 @@ bmap(struct inode *ip, uint bn)
     // Load single indirect block, allocating if necessary
     if((addr = ip->addrs[NDIRECT]) == 0)
       ip->addrs[NDIRECT] = addr = balloc(ip->dev);
-    bp = bread(ip->dev, addr);
-    a = (uint*)bp->data;
-    if((addr = a[bn]) == 0){
-      a[bn] = addr = balloc(ip->dev);
-      log_write(bp);
-    }
-    brelse(bp);
+    addr = get_indirect_block_addr(ip->dev, addr, bn);
     return addr;
   }
   bn -= NINDIRECT;  // Adjust bn for double indirect addressing
@@ -401,24 +411,12 @@ bmap(struct inode *ip, uint bn)
     // Load double indirect block, allocating if necessary
     if ((addr = ip->addrs[NDIRECT + 1]) == 0)
       ip->addrs[NDIRECT + 1] = addr = balloc(ip->dev);
-    bp = bread(ip->dev, addr);
-    a = (uint*)bp->data;
-    idx = bn / NINDIRECT;
-    if ((addr = a[idx]) == 0) {
-      a[idx] = addr = balloc(ip->dev);
-      log_write(bp);
-    }
-    brelse(bp);
 
-    // Load the indirect block pointed to by the double indirect block
-    bp = bread(ip->dev, addr);
-    a = (uint*)bp->data;
-    idx = bn % NINDIRECT;
-    if ((addr = a[idx]) == 0) {
-      a[idx] = addr = balloc(ip->dev);
-      log_write(bp);
-    }
-    brelse(bp);
+    // First level: slot bn / NINDIRECT holds the second level indirect block
+    addr = get_indirect_block_addr(ip->dev, addr, bn / NINDIRECT);
+
+    // Second level: slot bn % NINDIRECT holds the data block
+    addr = get_indirect_block_addr(ip->dev, addr, bn % NINDIRECT);
     return addr;
   }
 
