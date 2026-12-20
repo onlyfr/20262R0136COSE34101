@@ -456,6 +456,20 @@ itrunc(struct inode *ip)
     ip->addrs[NDIRECT] = 0;
   }
 
+  // Deallocate double indirect blocks 
+  if (ip->addrs[NDIRECT + 1] != 0) {
+    bp = bread(ip->dev, ip->addrs[NDIRECT + 1]);
+    a = (uint*)bp->data; 
+    for (j = 0; j < NINDIRECT; j++) {
+      if (a[j] != 0) {
+        
+      }
+    }
+    brelse(bp);
+    bfree(ip->dev, ip->addrs[NDIRECT + 1]);
+    ip->addrs[NDIRECT + 1] = 0;
+  }
+
   ip->size = 0;
   iupdate(ip);
 }
