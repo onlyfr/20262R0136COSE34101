@@ -372,7 +372,7 @@ iunlockput(struct inode *ip)
 static uint
 bmap(struct inode *ip, uint bn)
 {
-  uint addr, *a;
+  uint addr, idx, *a;
   struct buf *bp;
 
   if(bn < NDIRECT){
@@ -403,13 +403,22 @@ bmap(struct inode *ip, uint bn)
       ip->addrs[NDIRECT + 1] = addr = balloc(ip->dev);
     bp = bread(ip->dev, addr);
     a = (uint*)bp->data;
-    uint index = bn / NINDIRECT;
-    if ((addr = a[index]) == 0) {
-      a[index] = addr = balloc(ip->dev);
+    idx = bn / NINDIRECT;
+    if ((addr = a[idx]) == 0) {
+      a[idx] = addr = balloc(ip->dev);
       log_write(bp);
     }
     brelse(bp);
 
+    // Load the indirect block pointed to by the double indirect block
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+    idx = bn % NINDIRECT;
+    if ((addr = a[idx]) == 0) {
+      a[idx] = addr = balloc(ip->dev);
+      log_write(bp);
+    }
+    brelse(bp);
     return addr;
   }
 
